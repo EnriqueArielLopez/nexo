@@ -8,7 +8,7 @@ const pick=(versions,key)=>{let h=0;for(const ch of String(key))h=(h*31+ch.charC
 export function personalize(text,lead,settings){
  const own=String(settings.lastSeed||'').match(/instagram\.com\/([a-z0-9._]+)/i)?.[1]||settings.instagramSender;
  const name=cleanName(lead.name)||lead.handle;const city=String(lead.city||'').trim();
- const values={hotel:name,cliente:name,nombre:name,cuenta:'@'+lead.handle,ciudad:city,en_ciudad:city?' en '+city:'',remitente:settings.sender||(own?'@'+own:''),servicio:settings.offer||''};
+ const values={hotel:name,cliente:name,nombre:name,cuenta:'@'+lead.handle,ciudad:city,en_ciudad:city?' en '+city:'',remitente:settings.sender||(own?'@'+own:''),servicio:settings.offer||'una propuesta para su negocio'};
  const versions=String(text||'').split(VERSION_SEPARATOR).map(v=>v.trim()).filter(Boolean);
  return pick(versions.length?versions:[''],lead.handle||name).replace(/\{(hotel|cliente|nombre|cuenta|ciudad|en_ciudad|remitente|servicio)\}/g,(_,key)=>values[key]);
 }

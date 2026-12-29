@@ -31,37 +31,118 @@ const SECTOR_TERMS={
  'Estética y belleza':['estetica','belleza','peluqueria','salon de belleza','spa','cosmetica'],
  'Gimnasios':['gimnasio','fitness','gym','crossfit'],'Inmobiliarias':['inmobiliaria','bienes raices','real estate'],
  'Turismo':['turismo','excursiones','agencia de viajes','tours'],'Salud':['clinica','consultorio','odontologia','centro medico','salud'],
- 'Comercios':['tienda','comercio','local comercial','negocio','shop']
+ 'Comercios':['tienda','comercio','local comercial','negocio','shop'],
+ 'Panaderías':['panaderia','panificadora','facturas'],'Pastelerías':['pasteleria','tortas','reposteria','cake'],'Heladerías':['heladeria','helados','gelato'],
+ 'Pizzerías':['pizzeria','pizza','pizzas'],'Hamburgueserías':['hamburgueseria','hamburguesas','burger','burgers'],'Cervecerías':['cerveceria','cerveza artesanal','brewpub'],
+ 'Vinotecas':['vinoteca','vinos','wine'],'Rotiserías':['rotiseria','comidas para llevar','viandas'],'Catering':['catering','servicio de catering'],'Dietéticas':['dietetica','almacen natural','productos naturales'],
+ 'Peluquerías':['peluqueria','peluquero','estilista','coloracion'],'Barberías':['barberia','barber','barbershop'],'Uñas':['unas','nails','manicura','manicuria','esmaltado'],
+ 'Spa':['spa','masajes','day spa'],'Yoga y pilates':['yoga','pilates','estudio de pilates'],'Tatuajes':['tatuajes','tattoo','tatuador'],
+ 'Odontología':['odontologia','dentista','odontologo','consultorio odontologico'],'Kinesiología':['kinesiologia','kinesiologo','fisioterapia','rehabilitacion'],
+ 'Nutrición':['nutricion','nutricionista','licenciada en nutricion'],'Psicología':['psicologia','psicologa','psicologo','consultorio psicologico'],'Ópticas':['optica','anteojos','lentes'],
+ 'Farmacias':['farmacia','perfumeria y farmacia'],'Veterinarias':['veterinaria','veterinario','clinica veterinaria'],
+ 'Calzado':['calzado','zapateria','zapatillas'],'Joyerías':['joyeria','joyas','plateria','relojeria'],'Accesorios':['accesorios','carteras','bijouterie','marroquineria'],
+ 'Mueblerías':['muebleria','muebles','amoblamientos'],'Decoración':['decoracion','deco','bazar'],'Florerías':['floreria','flores','vivero'],
+ 'Librerías':['libreria','libros','papeleria'],'Jugueterías':['jugueteria','juguetes'],'Tecnología':['tecnologia','celulares','informatica','electronica'],
+ 'Ferreterías':['ferreteria','corralon','pintureria'],'Pet shops':['pet shop','petshop','alimento balanceado','accesorios para mascotas'],'Regalerías':['regaleria','regalos','kiosco de regalos'],
+ 'Cabañas':['cabanas','cabana','complejo de cabanas','casas de campo'],
+ 'Constructoras':['constructora','construccion','emprendimientos'],'Arquitectura':['arquitectura','estudio de arquitectura','arquitecta','arquitecto'],
+ 'Abogados':['abogado','abogada','estudio juridico','abogados'],'Contadores':['contador','contadora','estudio contable','contable'],'Seguros':['seguros','productor de seguros','broker de seguros'],
+ 'Talleres mecánicos':['taller mecanico','mecanica','service automotor'],'Concesionarias':['concesionaria','agencia de autos','autos usados','0km'],'Lavaderos de autos':['lavadero','lavadero de autos','car wash','detailing'],
+ 'Fotografía':['fotografia','fotografo','fotografa','estudio fotografico'],'Eventos y salones':['salon de eventos','salon de fiestas','quinta de eventos','espacio para eventos'],
+ 'Academias e institutos':['academia','instituto','escuela de','clases de'],'Jardines de infantes':['jardin de infantes','jardin maternal']
 };
 const countryAliases={AR:['argentina','🇦🇷','arg.'],BO:['bolivia','🇧🇴'],CL:['chile','🇨🇱'],CO:['colombia','🇨🇴'],CR:['costa rica','🇨🇷'],CU:['cuba','🇨🇺'],EC:['ecuador','🇪🇨'],SV:['el salvador','🇸🇻'],ES:['españa','spain','🇪🇸'],GT:['guatemala','🇬🇹'],GQ:['guinea ecuatorial','🇬🇶'],HN:['honduras','🇭🇳'],MX:['méxico','mexico','🇲🇽'],NI:['nicaragua','🇳🇮'],PA:['panamá','panama','🇵🇦'],PY:['paraguay','🇵🇾'],PE:['perú','peru','🇵🇪'],PR:['puerto rico','🇵🇷'],DO:['república dominicana','🇩🇴'],UY:['uruguay','🇺🇾'],VE:['venezuela','🇻🇪']};
 const escaped=v=>v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const contains=(text,term)=>new RegExp('(?:^|[^a-z0-9])'+escaped(normalize(term))+'(?:$|[^a-z0-9])').test(normalize(text));
 const terms=s=>{const lists=String(s).split(/\s*,\s*/).filter(Boolean).map(x=>(x===GENERAL_COMMERCE||x==='Comercios'?COMMERCE_TERMS:SECTOR_TERMS[x]||[x])),out=[];for(let i=0;i<Math.max(0,...lists.map(l=>l.length));i++)for(const l of lists)if(l[i])out.push(l[i]);return [...new Set(out)];};
 // A province request includes its localities; a specific city stays specific.
-const regionalZones={AR:{tucuman:['Tucumán','San Miguel de Tucumán','Yerba Buena','Tafí Viejo','Tafí del Valle']}};
-const zonesFor=(city,code)=>regionalZones[code]?.[normalize(city)]||[city];
-export function matchGeography(text,settings){
- // Handles, hashtags and URLs are identities/topics, not proof of location.
- const location=normalize(text).replace(/https?:\/\/\S+|[@#][a-z0-9._]+/g,' ').replace(/"/g,' ').trim();
- const citiesByCountry={AR:['buenos aires','mar del plata','villa carlos paz','san carlos de bariloche','puerto iguazu'],UY:['montevideo','punta del este','colonia del sacramento'],ES:['madrid','barcelona','sevilla','valencia'],MX:['ciudad de mexico','cancun','aguascalientes','guadalajara'],CO:['bogota','medellin','cartagena de indias'],PE:['lima, peru','cusco','cuzco'],BO:['cochabamba','santa cruz de la sierra'],CL:['santiago de chile','vina del mar','puerto varas']};
- const hasCountry=c=>(countryAliases[c.code]||[c.name]).some(t=>{
-  if(/[^\x00-\x7f]/.test(t)&&t.includes('🇦'))return location.includes(t);
-  if(t.codePointAt(0)>0xffff)return location.includes(t);
-  return new RegExp('(?:^|[,;|•·:–—]\\s*|\\b(?:en|in|pais)\\s+)'+escaped(normalize(t))+'(?=$|[\\s,;|•·:!.)])').test(location);
- });
- const explicit=COUNTRIES.filter(hasCountry);const selected=COUNTRIES.filter(c=>settings.countries.includes(c.code));
- const ambiguous=new Set(['cuenca','valencia','salamanca','leon','santander']);
- const atLocation=city=>new RegExp('(?:^|[,;|•·:–—]\\s*|\\b(?:en|in)\\s+)'+escaped(normalize(city))+'(?=$|[\\s,;|•·:!.)])').test(location);
- const inferred=COUNTRIES.filter(c=>[...(citiesByCountry[c.code]||[]),...(COUNTRY_CITIES[c.code]||[])].some(city=>!ambiguous.has(normalize(city))&&(atLocation(city)||location.split(/\s+/).length>=4&&contains(location,city))));
- const country=explicit.length?selected.find(c=>explicit.includes(c)):inferred.length===1?selected.find(c=>c.code===inferred[0].code):null;
- if(!country)return null;
- if(country.code==='AR'&&normalize(settings.cities).trim()==='tucuman'){
-  if(['CABA','Capital Federal','Ciudad Autónoma de Buenos Aires'].some(p=>contains(location,p)))return null;
-  if(!contains(location,'Tucumán')&&['Catamarca','Salta','Jujuy','Santiago del Estero','Buenos Aires','Córdoba','Mendoza','La Rioja','San Juan','San Luis','Santa Fe','Entre Ríos','Corrientes','Misiones','Chaco','Formosa','Neuquén','Río Negro','Chubut','Santa Cruz','Tierra del Fuego','La Pampa'].some(p=>contains(location,p)&&!new RegExp(escaped(normalize(p))+'\\s+\\d').test(location)))return null;
+// The first entry is the canonical name of the region.
+const regionalZones={AR:{
+ tucuman:['Tucumán','San Miguel de Tucumán','Yerba Buena','Tafí Viejo','Tafí del Valle','Concepción','Monteros','Famaillá','Lules','Aguilares','Banda del Río Salí','Simoca','Amaicha del Valle','El Mollar','San Javier','Raco','Alderetes','Las Talitas','Trancas','Leales','Graneros','Juan Bautista Alberdi'],
+ cordoba:['Córdoba','Villa Carlos Paz','Río Cuarto','Villa María','Alta Gracia','Jesús María','La Falda','Cosquín','Villa General Belgrano','Mina Clavero','La Cumbrecita','San Francisco','Capilla del Monte'],
+ salta:['Salta','Cafayate','Cachi','Tartagal','Orán','Metán','Rosario de Lerma','Iruya'],
+ jujuy:['Jujuy','San Salvador de Jujuy','Purmamarca','Tilcara','Humahuaca','Palpalá','Libertador General San Martín'],
+ mendoza:['Mendoza','San Rafael','Godoy Cruz','Luján de Cuyo','Maipú','Malargüe','Tunuyán','Chacras de Coria','Las Leñas'],
+ neuquen:['Neuquén','San Martín de los Andes','Villa La Angostura','Junín de los Andes','Plottier','Cutral Có','Zapala'],
+ misiones:['Misiones','Posadas','Puerto Iguazú','Oberá','Eldorado','San Ignacio'],
+ 'santiago del estero':['Santiago del Estero','Termas de Río Hondo','La Banda'],
+ catamarca:['Catamarca','San Fernando del Valle de Catamarca','Belén','Fiambalá','Andalgalá','Tinogasta']
+}};
+const zonesFor=(city,code)=>regionalZones[code]?.[normalize(city).trim()]||[city];
+// Every place Nexo knows, with its country. "XX" marks places outside the Spanish-speaking list.
+const AR_PROVINCES=['Buenos Aires','CABA','Capital Federal','Ciudad Autónoma de Buenos Aires','Catamarca','Chaco','Chubut','Córdoba','Corrientes','Entre Ríos','Formosa','Jujuy','La Pampa','La Rioja','Mendoza','Misiones','Neuquén','Río Negro','Salta','San Juan','San Luis','Santa Cruz','Santa Fe','Santiago del Estero','Tierra del Fuego','Tucumán'];
+const EXTRA_PLACES={AR:[...AR_PROVINCES,'Rosario','La Plata','Bahía Blanca','Resistencia','Paraná','Santa Rosa','Rawson','Puerto Madryn','Trelew','Viedma','Río Gallegos','San Fernando del Valle de Catamarca','Pinamar','Necochea','Tandil','Villa Gesell','Ushuaia','El Calafate','El Chaltén'],
+ UY:['Montevideo','Punta del Este','Colonia del Sacramento','Piriápolis','José Ignacio','Maldonado','Salto','Paysandú','Rocha','La Paloma','Punta del Diablo'],
+ CL:['Santiago de Chile','Viña del Mar','Valparaíso','Puerto Varas','San Pedro de Atacama','Pucón','Concepción de Chile','Antofagasta','La Serena','Iquique','Temuco','Puerto Montt','Punta Arenas','Arica'],
+ MX:['Ciudad de México','CDMX','Cancún','Playa del Carmen','Tulum','Puerto Vallarta','Los Cabos','Guadalajara','Aguascalientes','San Miguel de Allende','Monterrey','Puebla','Querétaro','Oaxaca','Mérida Yucatán','Yucatán','Guanajuato','Jalisco','Quintana Roo','Acapulco','Tijuana','Veracruz','Chiapas','San Cristóbal de las Casas','Mazatlán','Morelia','Cuernavaca','Nuevo León','Baja California'],
+ PE:['Lima','Cusco','Cuzco','Arequipa','Trujillo','Piura','Máncora','Chiclayo','Iquitos','Puno','Huaraz','Paracas','Ica','Tacna'],
+ CO:['Bogotá','Medellín','Cartagena de Indias','Cali','Barranquilla','Santa Marta','Pereira','Manizales','Bucaramanga','San Andrés','Villa de Leyva','Armenia Quindío'],
+ BO:['La Paz Bolivia','Cochabamba','Santa Cruz de la Sierra','Sucre','Potosí','Uyuni','Tarija','Oruro'],
+ EC:['Quito','Guayaquil','Montañita','Galápagos','Baños de Agua Santa','Manta','Loja','Salinas Ecuador'],
+ PY:['Asunción','Encarnación','Ciudad del Este','San Bernardino','Luque'],
+ ES:['Madrid','Barcelona','Sevilla','Málaga','Marbella','Bilbao','Zaragoza','Mallorca','Ibiza','Tenerife','Gran Canaria','Andalucía','Cataluña','Galicia','Asturias','Canarias','Valencia España','Granada España','Córdoba España'],
+ VE:['Caracas','Maracaibo','Mérida Venezuela','Margarita','Barquisimeto','Puerto La Cruz'],
+ CR:['San José de Costa Rica','Tamarindo','Guanacaste','Puerto Viejo','Jacó','La Fortuna'],
+ PA:['Ciudad de Panamá','Bocas del Toro','Boquete'],DO:['Santo Domingo','Punta Cana','La Romana','Puerto Plata','Samaná'],
+ GT:['Ciudad de Guatemala','Antigua Guatemala','Quetzaltenango','Flores Petén'],HN:['Tegucigalpa','San Pedro Sula','Roatán'],SV:['San Salvador'],NI:['Managua','Granada Nicaragua','San Juan del Sur'],CU:['La Habana','Varadero','Trinidad Cuba'],PR:['San Juan de Puerto Rico'],
+ XX:['Miami','Orlando','Nueva York','New York','Los Ángeles','Las Vegas','Houston','Texas','Florida USA','California','Río de Janeiro','Rio de Janeiro','São Paulo','Sao Paulo','Florianópolis','Florianopolis','Búzios','Buzios','Salvador de Bahía','Camboriú','Porto Alegre','Lisboa','Lisbon','Oporto','Porto Portugal','Roma','Rome','Milán','París','Paris','Londres','London','Berlín','Ámsterdam','Toronto','Montreal','Sídney','Tokio','Estambul','Dubái']};
+// Names that exist in several places: alone they don't prove the location.
+const AMBIGUOUS_PLACES=new Set(['yerba buena','concepcion','monteros','lules','san javier','raco','el mollar','santa rosa','san martin','san jose','san juan','la paz','santa cruz','cordoba','valencia','merida','trinidad','leon','cuenca','santiago','guadalupe','victoria','colon','san miguel','san luis','la rioja','granada','salamanca','santander','toledo','cartagena','san rafael','rosario','san carlos','la union','florida','palermo','belgrano','recoleta','miraflores','san isidro','san pedro','el carmen','las heras','aguilares','simoca','maipu','lujan','posadas','salto','belen','san francisco','san fernando','la banda','alderetes','graneros','leales','trancas','maldonado','rocha','armenia','salinas','flores','antigua','manta','loja','ica','lima','san ignacio','eldorado','oran','cachi','santa fe','chaco','posadas','paraná','parana']);
+const PLACE_INDEX=(()=>{const out=new Map();const add=(name,code)=>{const key=normalize(name).trim();if(!key)return;if(!out.has(key))out.set(key,new Set());out.get(key).add(code);};
+ for(const [code,list] of Object.entries(COUNTRY_CITIES))for(const p of list)add(p,code);for(const [code,list] of Object.entries(EXTRA_PLACES))for(const p of list)add(p,code);
+ for(const [code,regions] of Object.entries(regionalZones))for(const list of Object.values(regions))for(const p of list)add(p,code);return out;})();
+const placeAmbiguous=key=>AMBIGUOUS_PLACES.has(key)||(PLACE_INDEX.get(key)?.size||0)>1;
+// "Av. Perú 123", "Tucumán 450", "calle Chile": street names, not locations.
+const streetUse=(location,term)=>new RegExp('(?:\\b(?:av|avda|avenida|calle|pasaje|pje|esq|esquina|bv|boulevard|ruta)\\.?\\s+)'+escaped(term)+'|'+escaped(term)+'\\s+(?:n(?:ro|°|º)?\\.?\\s*)?\\d').test(location);
+const mentions=(location,term)=>{const t=normalize(term).trim();return !!t&&contains(location,t)&&!streetUse(location,t);};
+// Written as a location ("en Salta", "📍 Salta", "· Salta", ", Salta"), not only as part of a name ("Hotel Salta").
+const placed=(location,term)=>{const t=normalize(term).trim();return mentions(location,t)&&new RegExp('(?:^|(?:[,;|•·:.–—(\\-]|\\u{1F4CD}|\\u{1F3E8})\\s*|\\b(?:en|in|desde|ubicad[oa]s? en|zona|barrio|ciudad de|provincia de)\\s+)'+escaped(t)+'(?=$|[\\s,;|•·:!.)\\-])','u').test(location);};
+const cleanLocation=text=>normalize(text).replace(/see instagram photos and videos from|instagram photos and videos|fotos y videos de instagram|on instagram|en instagram/g,' ').replace(/https?:\/\/\S+|[@#][a-z0-9._]+/g,' ').replace(/"/g,' ').replace(/\s+/g,' ').trim();
+// Strict location reading. Answers with the matched place, or why it doesn't match:
+// "missing" (the text doesn't say where it is) or "conflict" (it says somewhere else).
+export function locationVerdict(text,settings){
+ const location=cleanLocation(text);const selectedCodes=new Set(settings.countries||[]);const selected=COUNTRIES.filter(c=>selectedCodes.has(c.code));
+ const countryMentioned=c=>(countryAliases[c.code]||[c.name]).some(t=>t.codePointAt(0)>0xffff||/[\u{1F1E6}-\u{1F1FF}]/u.test(t)?location.includes(t):mentions(location,t));
+ const namedCountries=COUNTRIES.filter(countryMentioned),countryPlaced=c=>(countryAliases[c.code]||[c.name]).some(t=>t.codePointAt(0)>0xffff||/[\u{1F1E6}-\u{1F1FF}]/u.test(t)?location.includes(t):placed(location,t));
+ const support=new Set(namedCountries.filter(c=>selectedCodes.has(c.code)&&countryPlaced(c)).map(c=>c.code)),conflict=new Set(namedCountries.filter(c=>!selectedCodes.has(c.code)).map(c=>c.code));
+ if(FOREIGN.test(location))conflict.add('XX');
+ // Places named in the text. A longer name wins over the names inside it ("San Miguel de Tucumán" over "Tucumán").
+ const found=[...PLACE_INDEX.keys()].filter(key=>mentions(location,key)).sort((a,b)=>b.length-a.length).filter((key,i,all)=>!all.slice(0,i).some(longer=>longer.includes(key)));
+ const placeSupport=new Set(),placeConflict=new Set();
+ for(const key of found){if(placeAmbiguous(key))continue;const codes=[...PLACE_INDEX.get(key)];if(codes.some(c=>selectedCodes.has(c))){if(placed(location,key))codes.filter(c=>selectedCodes.has(c)).forEach(c=>placeSupport.add(c));}else codes.forEach(c=>placeConflict.add(c));}
+ const cities=String(settings.cities||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);
+ if(placeConflict.size&&!placeSupport.size)return {reason:'conflict'};
+ // It names another country and none of the chosen ones: "Hotel en Salta, Uruguay" is not in Argentina.
+ if(conflict.size&&!support.size)return {reason:'conflict'};
+ if(cities.length){
+  // The place the user asked for must be written in the text, and not only as part of a longer name ("San Miguel" ≠ "San Miguel de Tucumán").
+  const options=selected.flatMap(c=>cities.flatMap(city=>zonesFor(city,c.code).map(zone=>({zone,code:c.code,region:regionalZones[c.code]?.[normalize(city).trim()]?.[0]||city}))));
+  const match=options.filter(o=>placed(location,o.zone)&&!found.some(f=>f!==normalize(o.zone).trim()&&f.includes(normalize(o.zone).trim())&&!options.some(x=>normalize(x.zone).trim()===f))).sort((a,b)=>b.zone.length-a.zone.length)[0];
+  if(!match)return {reason:(placeSupport.size||support.size||placeConflict.size||conflict.size)?'conflict':'missing'};
+  const key=normalize(match.zone).trim();
+  // Argentine province names are also street names ("Tucumán y Talcahuano, CABA"): with the capital, or with another
+  // province and only the bare province name, it's elsewhere.
+  if(match.code==='AR'&&normalize(match.region)!=='buenos aires'&&['CABA','Capital Federal','Ciudad Autónoma de Buenos Aires'].some(p=>mentions(location,p)))return {reason:'conflict'};
+  if(match.code==='AR'&&key===normalize(match.region).trim()&&AR_PROVINCES.some(p=>normalize(p)!==key&&mentions(location,p)))return {reason:'conflict'};
+  if(placeAmbiguous(key)){
+   // An ambiguous locality needs its province or country next to it, and nothing that points elsewhere.
+   const regionNamed=normalize(match.region)!==key&&mentions(location,match.region);
+   if(conflict.size||placeConflict.size)return {reason:'conflict'};
+   if(!regionNamed&&!support.has(match.code)&&!placeSupport.has(match.code))return {reason:'missing'};
+   // Another province of the same country without the requested one: it's elsewhere.
+   if(match.code==='AR'&&!regionNamed&&AR_PROVINCES.some(p=>normalize(p)!==normalize(match.region)&&normalize(p)!==key&&mentions(location,p)))return {reason:'conflict'};
+  }
+  const country=COUNTRIES.find(c=>c.code===match.code);return {geo:{country:country.name,city:match.zone,region:match.region}};
  }
- const cities=String(settings.cities||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);const city=cities.flatMap(c=>zonesFor(c,country.code)).sort((a,b)=>b.length-a.length).find(c=>contains(location,c));
- if(cities.length&&!city)return null;return {country:country.name,city:city||(COUNTRY_CITIES[country.code]||[]).find(c=>contains(location,c))||''};
+ const codes=new Set([...support,...placeSupport]);
+ if(!codes.size)return {reason:(conflict.size||placeConflict.size)?'conflict':'missing'};
+ if(codes.size>1&&!support.size)return {reason:'missing'};
+ if(conflict.size&&!placeSupport.size)return {reason:'conflict'};
+ const country=selected.find(c=>support.has(c.code))||selected.find(c=>placeSupport.has(c.code));
+ const city=found.filter(key=>!placeAmbiguous(key)&&PLACE_INDEX.get(key)?.has(country.code)).map(key=>[...(COUNTRY_CITIES[country.code]||[]),...(EXTRA_PLACES[country.code]||[])].find(p=>normalize(p).trim()===key)).find(Boolean)||'';
+ return {geo:{country:country.name,city}};
 }
+export function matchGeography(text,settings){return locationVerdict(text,settings).geo||null;}
 export function inferServices(text){
  text=normalize(text).replace(/see instagram photos and videos from|instagram photos and videos|fotos y videos de instagram/g,'');
  const matches=[[/community manager|social media|gestion de redes/,'gestión de redes sociales'],[/content creator|creador[ae]? de contenido|contenido|\bugc\b/,'creación de contenido'],[/fotograf/,'fotografía'],[/video|reels|audiovisual/,'producción de videos'],[/marketing|publicidad/,'marketing y publicidad'],[/diseno|branding/,'diseño y marca'],[/software|programacion|desarrollo web/,'desarrollo de software']];
@@ -70,7 +151,22 @@ export function inferServices(text){
 // Indexed Instagram snippets often omit the location; the query already targeted it.
 // Countries outside the Spanish-speaking list that still show up in results ("Hotel en Miami, Estados Unidos").
 const FOREIGN=/(?:^|[^a-z])(estados unidos|united states|ee ?uu|brasil|brazil|portugal|italia|italy|francia|france|alemania|germany|reino unido|united kingdom|inglaterra|canada|turquia|turkiye|turkey|grecia|greece|marruecos|morocco|egipto|egypt|dubai|emiratos|tailandia|thailand|indonesia|bali|maldivas|maldives|japon|japan|australia|suiza|switzerland|austria|holanda|netherlands|belgica|croacia|croatia)(?:$|[^a-z])/;
-function queryGeography(result,settings){const q=result.query;if(!q?.country)return null;const text=normalize([result.title,result.snippet].join(' '));const other=COUNTRIES.filter(c=>!settings.countries.includes(c.code)).some(c=>(countryAliases[c.code]||[c.name]).some(t=>t.codePointAt(0)<=0xffff&&new RegExp('(?:^|[^a-z])'+escaped(normalize(t))+'(?:$|[^a-z])').test(text)));if(other||FOREIGN.test(text))return null;const cities=String(settings.cities||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);if(cities.length&&!q.city)return null;return {country:q.country,city:q.city||'',fromQuery:true};}
+// The query that found a result is NOT proof of its location: the account's own name or bio must say where it is.
+// Text the location is read from: the account name and its bio (or the profile text, once checked).
+const locationText=result=>[result.title.replace(/\s*[-–|•]\s*Instagram.*$/i,''),result.snippet.replace(/^.*?on\s+Instagram\s*:\s*/i,''),result.profileText||''].join(' · ');
+export function resultLocation(result,settings){return locationVerdict(locationText(result),settings);}
+// A sector word counts when it names the business, not when the account offers something TO that sector
+// ("fotografía para hoteles", "clientes: restaurantes", "proveedor de gimnasios").
+const PROVIDER_CONTEXT=/(?:^|[^a-z])(?:para|clientes?|trabajamos con|trabajo con|servimos a|proveedor(?:es)? (?:de|para)|insumos (?:de|para)|equipamiento (?:de|para)|marketing (?:de|para)|software (?:de|para)|asesor(?:amos|ia|amiento) (?:a|de|para)|capacitaciones? (?:a|de|para)|consultora de|agencia de|fotograf[a-z]* de|contenido (?:de|para)|redes (?:de|para)|dise[nñ]o (?:de|para)|especialistas en|reviews? de|resenas? de|criticas? de|guia de|los mejores|top \d*)\s+(?:[a-z0-9]+\s+){0,2}$/;
+export function sectorEvidence(result,settings){
+ const list=terms(settings.segment);if(!list.length)return '';
+ // The visible name only: a handle like "hotel_qa" on a cafeteria doesn't make it a hotel.
+ const name=normalize(result.title.replace(/\s*[-–|•]\s*Instagram.*$/i,'').replace(/on instagram.*$/i,'').replace(/\(@[^)]*\)/g,' '));if(list.some(t=>contains(name,t)))return 'name';
+ const bio=normalize(result.snippet.replace(/^.*?on\s+Instagram\s*:\s*/i,'')+' '+(result.profileText||''));
+ for(const t of list){const re=new RegExp('(?:^|[^a-z0-9])('+escaped(normalize(t))+')(?=$|[^a-z0-9])','g');let m;while((m=re.exec(bio))){const start=m.index+m[0].length-m[1].length;if(!PROVIDER_CONTEXT.test(bio.slice(Math.max(0,start-48),start)))return 'bio';}}
+ return '';
+}
+const OTHER_PROVIDER=/(?:^|[^a-z])(agencia|marketing|consultora|consultoria|proveedor(?:es)?|distribuidora|mayorista|software|sistema de gestion|franquicias|capacitaciones|cursos? de|academia de|escuela de)(?:$|[^a-z])/;
 // Big hotel chains run social media from a central team, so they aren't clients for this service.
 const CHAINS=/(?:^|[^a-z])(secrets [^()@]*resort|dreams [^()@]*resort|breathless|zoetry|hyatt|marriott|sheraton|westin|ritz.carlton|st\.? regis|four seasons|hilton|doubletree|hampton by|waldorf|conrad|intercontinental|holiday inn|crowne plaza|radisson|wyndham|sofitel|novotel|ibis|mercure|pullman|fairmont|kempinski|mandarin oriental|rosewood|melia|paradisus|riu|barcelo|iberostar|bahia principe|nh hotel|nh collection|hard rock hotel|palladium|royalton|sandos|h10 hotel|catalonia hotel|fiesta americana|live aqua|grand velas|krystal|decameron|sonesta|best western|eurostars|vincci|room mate|anantara|sls|hotel indigo|kimpton|aloft|le meridien|courtyard by|four points|moxy|ac hotel|city express|camino real|vignette collection|royal hideaway|trs [a-z]+ hotel|sercotel|hospes|abba hotel(?:es)?|abbahoteles)(?:$|[^a-z])/;
 // Creators, influencers, agencies and real estate mention hotels but aren't businesses that need the service (some are competitors).
@@ -96,43 +192,51 @@ export function inactiveAccount(result){const t=normalize([result.title,result.s
 const LOW_STARS=/(?:^|[^a-z0-9])(?:1|2|una|dos)\s*(?:[-–]\s*)?(?:estrellas|stars?)(?:$|[^a-z])/;
 const PREMIUM_QUERY=/(?:^|\s)(?:lujo|luxury|[345] estrellas|boutique spa)(?:\s|$)/;
 export function premiumMatch(result,source=''){const text=result.title+' '+result.snippet,signals=premiumSignals(text,source);if(signals.length)return signals;if(LOW_STARS.test(normalize(text)))return [];return PREMIUM_QUERY.test(result.query?.q||'')?[{label:'Encontrado buscando alta categoría (confirmala)',excerpt:result.query.q,source:''}]:[];}
-function excludedBusiness(result,settings){if(lodgingOnly(settings.segment))return hotelChain(result)||notBusiness(result);const name=accountName(result);return /(?:^|[^a-z])(influencer|blogger|creador[ae]? de contenido|community manager|agencia de marketing|ugc creator|guia de comercios|directorio de negocios)(?:$|[^a-z])/.test(name);}
+function excludedBusiness(result,settings){
+ if(lodgingOnly(settings.segment))return hotelChain(result)||notBusiness(result);
+ const name=accountName(result),full=normalize(result.title+' '+result.snippet);
+ if(/(?:^|[^a-z])(influencer|blogger|bloguera|creador[ae]? de contenido|content creator|community manager|social media manager|agencia de marketing|marketing digital|ugc creator|guia de comercios|directorio de negocios|periodista|revista|resenas gastronomicas|food ?blogger|foodie)(?:$|[^a-z])/.test(name+' '+full))return true;
+ // Agencies, suppliers and schools that serve the sector are not the sector, unless the user is looking for them.
+ const provider=name.match(OTHER_PROVIDER)?.[1];return !!provider&&!terms(settings.segment).some(t=>normalize(t).includes(provider));
+}
+// Why a result is not a candidate ('' when it is one). The same checks the candidate uses, in the same order.
+export function candidateIssue(result,settings,known=[]){
+ const h=instagramHandle(result.url);if(!h)return 'invalidProfile';if(!isNewProspect(h,settings.lastSeed,known))return 'duplicates';
+ const text=result.title+' '+result.snippet;if(isDirectory(text))return 'directory';if(lodgingOnly(settings.segment)&&hotelChain(result))return 'chain';if(excludedBusiness(result,settings))return 'creator';
+ if(lodgingOnly(settings.segment)&&(otherTrade(result)||!lodging(result)))return 'sector';if(inactiveAccount(result))return 'inactive';
+ if(!sectorEvidence(result,settings))return 'sector';
+ const place=resultLocation(result,settings);if(!place.geo)return place.reason==='conflict'?'location':'locationMissing';
+ if(/(?:cerrado definitivamente|permanently closed|agencia de viajes|guia de hoteles|directorio de hoteles|asesoramos y gestionamos sus reservas)/i.test(text)&&!String(settings.segment).split(/\s*,\s*/).includes('Turismo'))return 'directory';
+ if(lodgingOnly(settings.segment)&&settings.businessTier==='premium'&&!premiumMatch(result,result.evidenceUrl||result.url).length)return 'category';
+ return '';
+}
 export function webCandidate(result,settings,profile,known=[]){
- const h=instagramHandle(result.url);if(!h||!isNewProspect(h,settings.lastSeed,known))return null;
- const text=[result.title,result.snippet].join(' ');const biography=result.snippet.replace(/^.*?on\s+Instagram\s*:\s*/i,'');
- if(isDirectory(text)||excludedBusiness(result,settings))return null;
- if(lodgingOnly(settings.segment)&&(otherTrade(result)||!lodging(result)))return null;
- if(inactiveAccount(result))return null;const geo=matchGeography(biography,settings)||queryGeography(result,settings);if(!geo||!terms(settings.segment).some(t=>contains(text,t)))return null;
- if(/(?:cerrado definitivamente|permanently closed|agencia de viajes|guia de hoteles|directorio de hoteles|asesoramos y gestionamos sus reservas)/i.test(text)&&!String(settings.segment).split(/\s*,\s*/).includes('Turismo'))return null;
+ if(candidateIssue(result,settings,known))return null;
+ const h=instagramHandle(result.url),text=[result.title,result.snippet].join(' ');const geo=resultLocation(result,settings).geo;
  const name=result.title.replace(/\s*[-–|]\s*Instagram.*$/i,'').replace(/\s*\(@[^)]+\)/,'').trim().slice(0,200)||h;
  const description=result.snippet.slice(0,1000);const source=result.evidenceUrl||result.url;
  const commercial=/reserv[aá]|booking|compr[aá]|pedidos|turnos|citas|tienda|ventas|whatsapp|contact[aá]|men[uú]|cat[aá]logo/i.test(description);
  const fit=`Rubro ${settings.segment} y ubicación coinciden con los filtros. Oferta del proveedor: ${profile.services}. Encaje específico pendiente de revisión.`;
- const category=lodgingOnly(settings.segment)?premiumMatch(result,source):[];if(lodgingOnly(settings.segment)&&settings.businessTier==='premium'&&!category.length)return null;
+ const category=lodgingOnly(settings.segment)?premiumMatch(result,source):[];
  const indexedMatch=description.match(/([\d.,]+)\s+(?:posts|publicaciones)\b/i),indexedPosts=indexedMatch?Number(indexedMatch[1].replace(/[.,]/g,'')):null;const sparseHint=indexedPosts!==null&&indexedPosts<=12;
  const followers=(()=>{const m=normalize(description).match(/([\d.,]+)\s*(k|mil|m)?\s*(followers|seguidores)/);if(!m)return null;const n=Number(m[1].replace(/[.,]/g,''));return m[2]==='m'?n*1e6:m[2]?n*1000:n;})();const active=indexedPosts!==null&&indexedPosts>0&&(followers===null||followers>=50);
- const score=Math.min(90,40+(sparseHint?10:0)+(geo.city?10:0)+(commercial?10:0)+(active?5:0)-(geo.fromQuery?5:0)-(followers!==null&&followers>=20000?10:0)+Math.min(25,category.length*10));
+ const score=Math.min(90,40+(sparseHint?10:0)+(geo.city?10:0)+(commercial?10:0)+(active?5:0)-(followers!==null&&followers>=20000?10:0)+Math.min(25,category.length*10));
  const qualification={version:2,method:'public-web',status:'review',hotel:true,hotelSource:source,business:'unknown',businessSignal:'none',businessSource:source,businessDetail:'Resultado público indexado: '+description,feed:'unverified',feedSource:'',feedDetail:'El feed y la actividad actual no fueron comprobados. Un resultado indexado no confirma operación actual ni falta de contenido.',postsCount:null,lastPost:'',stories:'unverified',fit,score,label:'Coincide con filtros · revisar oportunidad',checkedAt:new Date().toISOString(),manual:false};
- qualification.indexedPosts=indexedPosts;qualification.followers=followers;qualification.activeSignal=active;if(geo.fromQuery)qualification.feedDetail+=' Ubicación tomada de la búsqueda; confirmala en el perfil.';qualification.contentHint=sparseHint?'Pocas publicaciones en el índice; revisar estado actual':'';if(indexedPosts!==null)qualification.feedDetail+=' El índice informa '+indexedPosts+' publicaciones; el conteo actual no está verificado.';qualification.categorySignals=category;qualification.capacityToPay='unverified';if(category.length)qualification.label=sparseHint?'Alta categoría · pocas publicaciones indexadas · revisar':'Señales de alta categoría · revisar encaje';qualification.fit+=category.length?' Señales públicas: '+category.map(s=>s.label).join(', ')+'. Capacidad de pago sin verificar.':'';
+ qualification.indexedPosts=indexedPosts;qualification.followers=followers;qualification.activeSignal=active;qualification.location=result.profileText?'profile':'bio';qualification.fit+=result.profileText?' Ubicación confirmada en su perfil de Instagram.':' Ubicación escrita en su nombre o biografía.';qualification.contentHint=sparseHint?'Pocas publicaciones en el índice; revisar estado actual':'';if(indexedPosts!==null)qualification.feedDetail+=' El índice informa '+indexedPosts+' publicaciones; el conteo actual no está verificado.';qualification.categorySignals=category;qualification.capacityToPay='unverified';if(category.length)qualification.label=sparseHint?'Alta categoría · pocas publicaciones indexadas · revisar':'Señales de alta categoría · revisar encaje';qualification.fit+=category.length?' Señales públicas: '+category.map(s=>s.label).join(', ')+'. Capacidad de pago sin verificar.':'';
  const message=personalize(settings.template||defaults.template,{name,handle:h,city:geo.city},{...settings,sender:settings.sender||'@'+handle(settings.lastSeed),offer:profile.services});
  const email=(description.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i)||[])[0]||'';
- return {email,handle:h,name,...geo,language:'es',source,message,reason:[qualification.businessDetail,qualification.fit,qualification.feedDetail].join(' · '),score,score_reason:'Afinidad por rubro, ubicación y categoría publicada; capacidad de pago e intención de compra sin verificar.',qualification};
+ return {email,handle:h,name,country:geo.country,city:geo.city,language:'es',source,message,reason:[qualification.businessDetail,qualification.fit,qualification.feedDetail].join(' · '),score,score_reason:'Afinidad por rubro, ubicación y categoría publicada; capacidad de pago e intención de compra sin verificar.',qualification};
 }
-export function rejectionReason(result,settings,known=[]){
- const h=instagramHandle(result.url);if(!h)return 'invalidProfile';if(!isNewProspect(h,settings.lastSeed,known))return 'duplicates';
- const text=result.title+' '+result.snippet;if(isDirectory(text))return 'directory';if(lodgingOnly(settings.segment)&&hotelChain(result))return 'chain';if(excludedBusiness(result,settings))return 'creator';if(lodgingOnly(settings.segment)&&(otherTrade(result)||!lodging(result)))return 'sector';
- if(inactiveAccount(result))return 'inactive';if(!matchGeography(result.snippet.replace(/^.*?on\s+Instagram\s*:\s*/i,''),settings)&&!queryGeography(result,settings))return 'location';
- if(!terms(settings.segment).some(t=>contains(text,t)))return 'sector';
- if(lodgingOnly(settings.segment)&&settings.businessTier==='premium'&&!premiumMatch(result,result.url).length)return 'category';return 'other';
-}
+export function rejectionReason(result,settings,known=[]){return candidateIssue(result,settings,known)||'other';}
 export function queryPlan(settings){
  const countries=COUNTRIES.filter(c=>settings.countries.includes(c.code));const cities=String(settings.cities||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean);const plan=[];
- const variants=lodgingOnly(settings.segment)&&settings.businessTier==='premium'?['lujo','4 estrellas','3 estrellas','5 estrellas','boutique spa','luxury']:['','reservas','oficial','contacto'];
+ // Words businesses write in their own bios: they bring accounts that describe themselves, not lists about them.
+ const variants=lodgingOnly(settings.segment)&&settings.businessTier==='premium'?['lujo','4 estrellas','3 estrellas','5 estrellas','boutique spa','luxury']:['','whatsapp','reservas','oficial','pedidos','turnos','contacto'];
  const countryZones=c=>cities.length?[...new Set(cities.flatMap(city=>zonesFor(city,c.code)))]:['',...(COUNTRY_CITIES[c.code]||[])];
- // Try different business types early instead of repeating restaurante/restaurant.
+ // Places go in quotes, so the result has to name them; ambiguous localities carry their province.
  for(const variant of variants){const maxZones=Math.max(0,...countries.map(c=>countryZones(c).length));
   const pairs=Array.from({length:maxZones},(_,zone)=>terms(settings.segment).map((term,index)=>({zone,term,index}))).flat();if(!cities.length)pairs.sort((a,b)=>a.index-b.index||a.zone-b.zone);
-  for(const {zone,term} of pairs)for(const country of countries){const zones=countryZones(country);if(zone>=zones.length)continue;const city=zones[zone];const region=cities.find(c=>regionalZones[country.code]?.[normalize(c)]?.includes(city));const q=`site:instagram.com ${term} ${variant} ${city||country.name}${region&&normalize(city)!==normalize(region)?' '+region:''}${variant&&cities.length?' '+country.name:''}`.replace(/\s+/g,' ').trim();plan.push({q,country:country.name,city});}
+  for(const {zone,term} of pairs)for(const country of countries){const zones=countryZones(country);if(zone>=zones.length)continue;const city=zones[zone];const region=cities.map(c=>regionalZones[country.code]?.[normalize(c).trim()]).find(list=>list?.includes(city))?.[0];const place=city?`"${city}"${region&&normalize(city)!==normalize(region)?' '+region:''} ${country.name}`:`"${country.name}"`;const q=`site:instagram.com ${term} ${variant} ${place}`.replace(/\s+/g,' ').trim();plan.push({q,country:country.name,city});}
  }
  const mixed=[];for(const p of plan){mixed.push(p);if(settings.businessTier==='premium'&&settings.segment.includes('Hotel'))mixed.push({...p,q:p.q.replace('site:instagram.com ','')+' Instagram'});}return mixed.slice(0,6000);
 }
