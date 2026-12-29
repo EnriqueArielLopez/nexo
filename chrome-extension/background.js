@@ -18,7 +18,9 @@ async function ensureTab(){
  const w=await chrome.windows.create({url:'about:blank',focused:false,state:'minimized'});
  windowId=w.id;tabId=w.tabs[0].id;attached=false;await chrome.windows.update(windowId,{state:'minimized'});await remember();
 }
-async function attach(){await ensureTab();if(!attached){try{await chrome.debugger.attach({tabId},'1.3');}catch(e){if(!/already attached/i.test(String(e?.message)))throw e;}attached=true;await chrome.debugger.sendCommand({tabId},'Emulation.setFocusEmulationEnabled',{enabled:true});}}
+async function attach(){await ensureTab();if(!attached){try{await chrome.debugger.attach({tabId},'1.3');}catch(e){if(!/already attached/i.test(String(e?.message)))throw e;}attached=true;await chrome.debugger.sendCommand({tabId},'Emulation.setFocusEmulationEnabled',{enabled:true});await awake();}}
+// A minimized tab is frozen or slowed down by Chrome after a while; Nexo's tab stays active while it works.
+async function awake(){try{await chrome.debugger.sendCommand({tabId},'Page.setWebLifecycleState',{state:'active'});}catch{}try{await chrome.tabs.update(tabId,{autoDiscardable:false});}catch{}}
 chrome.debugger.onDetach.addListener(source=>{if(source.tabId===tabId)attached=false;});
 chrome.tabs.onRemoved.addListener(id=>{if(id===tabId){tabId=null;windowId=null;attached=false;}});
 
@@ -37,7 +39,7 @@ async function run({method,params={}}){
   case 'Target.activateTarget':await ensureTab();await chrome.windows.update(windowId,{focused:true});await chrome.tabs.update(tabId,{active:true});return {};
   case 'Browser.getWindowForTarget':await ensureTab();return {windowId};
   case 'Browser.setWindowBounds':await ensureTab();await chrome.windows.update(windowId,params.bounds?.windowState==='minimized'?{state:'minimized'}:{state:'normal',focused:true});return {};
-  default:{await attach();const result=await chrome.debugger.sendCommand({tabId},method,params)||{};if(method==='Network.getCookies')return {cookies:(result.cookies||[]).some(c=>c.name==='ds_user_id'&&c.value)?[{name:'ds_user_id',value:'present'}]:[]};return result;}
+  default:{await attach();if(method==='Page.navigate'||method==='Emulation.setFocusEmulationEnabled')await awake();const result=await chrome.debugger.sendCommand({tabId},method,params)||{};if(method==='Network.getCookies')return {cookies:(result.cookies||[]).some(c=>c.name==='ds_user_id'&&c.value)?[{name:'ds_user_id',value:'present'}]:[]};return result;}
  }
 }
 
