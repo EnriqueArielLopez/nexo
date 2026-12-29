@@ -14,7 +14,7 @@ export function day(date=new Date()) { return dayFormatter.format(date); }
 export function twoMonths(iso) { const d=new Date(iso); const n=d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth()+2); const end=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate(); d.setUTCDate(Math.min(n,end)); return d.toISOString(); }
 const clean=(x,n=3000)=>String(x??'').trim().slice(0,n);
 const channelOf=c=>c==='email'?'email':'instagram';
-Object.assign(defaults,{countries:['AR','UY','ES'],cities:'',segment:'Hoteles',maxResults:20,lastSeed:'',businessTier:'premium',searchDepth:'quick',verifyActivity:false,clearOnSearch:true});
+Object.assign(defaults,{countries:['AR','UY','ES'],cities:'',segment:'Hoteles',maxResults:50,lastSeed:'',businessTier:'premium',searchDepth:'quick',verifyActivity:false,confirmLocation:true,clearOnSearch:true});
 export class Store {
  constructor(dir){mkdirSync(dir,{recursive:true});this.db=new DatabaseSync(path.join(dir,'prospectos.sqlite'));this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
  CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY, data TEXT NOT NULL);
@@ -44,7 +44,7 @@ export class Store {
   if('countries'in v){if(!Array.isArray(v.countries)||!v.countries.length||v.countries.some(c=>!COUNTRIES.some(x=>x.code===c)))throw Error('Seleccioná al menos un país de la lista.');s.countries=[...new Set(v.countries)];}
   if('businessTier'in v){if(!['premium','all'].includes(v.businessTier))throw Error('Categoría inválida.');s.businessTier=v.businessTier;}
   if('searchDepth'in v){if(!['quick','deep'].includes(v.searchDepth))throw Error('Modo de búsqueda inválido.');s.searchDepth=v.searchDepth;}
-  for(const k of ['verifyActivity','clearOnSearch'])if(k in v)s[k]=v[k]===true;
+  for(const k of ['verifyActivity','confirmLocation','clearOnSearch'])if(k in v)s[k]=v[k]===true;
   if('segment'in v){const list=[...new Set((Array.isArray(v.segment)?v.segment.map(normalizeSector):normalizeSector(v.segment).split(/\s*,\s*/)).filter(Boolean))];if(!list.length||list.some(x=>!SEGMENTS.includes(x)))throw Error('Elegí al menos un rubro de la lista.');s.segment=list.join(', ');}
   if('maxResults'in v){const n=Number(v.maxResults);if(!Number.isInteger(n)||n<1||n>100)throw Error('Podés buscar entre 1 y 100 clientes por vez.');s.maxResults=n;}
   if('countries'in v||'cities'in v)s.region=COUNTRIES.filter(c=>s.countries.includes(c.code)).map(c=>c.name).join(', ')+(s.cities?'. Ciudades o zonas: '+s.cities:'');

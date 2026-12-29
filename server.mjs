@@ -26,7 +26,7 @@ import {exportWorkbook} from './export-portable.mjs';
 import {NexoAssistant,campaignContext,connectionRequest} from './assistant.mjs';
 import {emailLead,sendMail,mailConfig,attachmentDir,ATTACHMENT_TYPES} from './mailer.mjs';
 import {runSchedules} from './scheduler.mjs';
-const BUILD='3.12.0';
+const BUILD='3.13.0';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const data=path.resolve(process.env.HOTEL_DATA_DIR||path.join(root,'data'));
 const port=Number(process.env.PORT||18761),loopback=`http://127.0.0.1:${port}`;
@@ -60,9 +60,13 @@ async function runWebSearch(c,seed){
   c.store.setJob('lastSearch',{...c.search,seed,at:new Date().toISOString()});
   c.browserResume=()=>{c.browserResume=null;c.search={...c.search,status:'running',humanRequired:false,stage:'Revisando la verificación del buscador'};resume();};
  })});
- try{await discoverWeb({store:c.store,seed,web,inspect:c.store.settings().verifyActivity?h=>c.inspector.inspect(h):null,verifyActivity:c.store.settings().verifyActivity,maxQueries:c.store.settings().searchDepth==='deep'?900:40,timeBudgetMs:c.store.settings().searchDepth==='deep'?300000:90000,maxIdleQueries:c.store.settings().searchDepth==='deep'?18:8,rest:(ms=1200+Math.random()*1800)=>delay(ms,undefined,{signal:controller.signal}).catch(()=>{}),progress:next=>{cancel=cancel||c.search.cancel;c.search={...next,cancel};},cancelled:()=>stopping||cancel||!!c.search.cancel||controller.signal.aborted,save:()=>excel(c)});}
+ // Quick: up to 12 minutes; extended: up to an hour. Both stop earlier when the target is reached.
+ const s=c.store.settings(),deep=s.searchDepth==='deep';
+ try{await discoverWeb({store:c.store,seed,web,inspect:s.verifyActivity?h=>c.inspector.inspect(h):null,readProfile:s.confirmLocation===false?null:h=>c.inspector.inspect(h),maxProfileChecks:deep?80:30,verifyActivity:s.verifyActivity,maxQueries:deep?900:150,timeBudgetMs:deep?60*60e3:12*60e3,maxIdleQueries:deep?60:25,rest:(ms=1200+Math.random()*1800)=>delay(ms,undefined,{signal:controller.signal}).catch(()=>{}),progress:next=>{cancel=cancel||c.search.cancel;c.search={...next,cancel};},cancelled:()=>stopping||cancel||!!c.search.cancel||controller.signal.aborted,save:()=>excel(c)});}
  finally{c.browserResume=null;if(c.webAbort===controller)c.webAbort=null;}
 }
+// Work in progress that needs the computer awake: the launcher keeps Windows from sleeping meanwhile.
+const busy=()=>[...contexts.values()].some(c=>['running','waiting'].includes(c.search?.status)||c.sender?.active||c.emails?.active||['running','waiting'].includes(c.queue?.state?.status));
 function cleanPending(c){
  const keep=[...(c.sender.active?c.sender.state.items.filter(i=>i.status==='pending'):[]),...(c.emails.active?c.emails.state.items.filter(i=>i.status==='pending'):[]),...(['running','waiting'].includes(c.queue.state.status)?c.queue.state.items:[])].map(i=>i.id);
  if(!c.sender.active)c.sender.clear();if(!c.emails.active)c.emails.clear();
@@ -70,7 +74,7 @@ function cleanPending(c){
  const archived=c.store.archiveResults({keepIds:keep});void excel(c).catch(()=>{});return archived;
 }
 const staticFiles={'/':['nexo.html','text/html; charset=utf-8'],'/contact-review.mjs':['contact-review.mjs','text/javascript; charset=utf-8'],'/app.js':['nexo.js','text/javascript; charset=utf-8'],'/style.css':['nexo.css','text/css; charset=utf-8'],'/business-sectors.mjs':['../business-sectors.mjs','text/javascript; charset=utf-8'],'/geography.js':['../geography.mjs','text/javascript; charset=utf-8'],...Object.fromEntries([400,500,600,700,800].map(w=>[`/fonts/Manrope-${w}.ttf`,[`fonts/Manrope-${w}.ttf`,'font/ttf']]))};
-const server=http.createServer({requestTimeout:20000,headersTimeout:10000,keepAliveTimeout:5000,maxHeaderSize:16384},async(req,res)=>{res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
+const server=http.createServer({requestTimeout:20000,headersTimeout:10000,keepAliveTimeout:5000,maxHeaderSize:16384},async(req,res)=>{res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Cross-Origin-Opener-Policy','same-origin');res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), clipboard-read=()');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
 try{const route=new URL(req.url,origin).pathname;
  if(route.startsWith('/api/ext/')&&req.headers.host===`127.0.0.1:${port}`&&(!req.headers.origin||req.headers.origin.startsWith('chrome-extension://'))){// Nexo's extension in the user's Chrome, with its token.
   const bridge=extensions.byToken(req.headers['x-nexo-token']);if(!bridge)return json(res,{error:'Extensión no autorizada'},401);
@@ -80,7 +84,7 @@ try{const route=new URL(req.url,origin).pathname;
  }
  if(![uiHost,`127.0.0.1:${port}`].includes(req.headers.host)||req.headers.origin&&![origin,loopback].includes(req.headers.origin)||req.headers.host===`127.0.0.1:${port}`&&req.headers['sec-fetch-site']&&route!=='/api/health')return json(res,{error:'Origen no permitido. Abrí Nexo desde su ejecutable o la URL local indicada al iniciar.'},403);const user=accounts.resolve(req.headers.cookie);
  if(req.method==='GET'){
-  if(route==='/api/health'){const nonce=String(req.headers['x-nexo-probe']||'');return json(res,{ok:true,app:'nexo',version:BUILD,build:BUILD,...(/^[a-f0-9]{32}$/.test(nonce)?{proof:localProof('nexo-health-v1:'+nonce)}:{})});}
+  if(route==='/api/health'){const nonce=String(req.headers['x-nexo-probe']||'');return json(res,{ok:true,app:'nexo',version:BUILD,build:BUILD,...(/^[a-f0-9]{32}$/.test(nonce)?{proof:localProof('nexo-health-v1:'+nonce),busy:busy()}:{})});}
   if(route==='/api/session')return json(res,{csrf,user:user?{id:user.id,name:user.name}:null,hasAccounts:accounts.count()>0});
   if(staticFiles[route]){const [file,type]=staticFiles[route];res.writeHead(200,{'content-type':type});return res.end(await fs.readFile(path.join(root,'public',file)));}
   if(!user)return json(res,{error:'Iniciá sesión en tu espacio de Nexo.'},401);const c=await context(user);
@@ -145,7 +149,9 @@ try{const route=new URL(req.url,origin).pathname;
    if(v.mode==='api'&&!c.key)throw Error('La opción API requiere una conexión.');
    c.store.saveSettings({lastSeed:seed});
    const archived=c.store.settings().clearOnSearch?cleanPending(c):0;
-   if(v.mode==='api')void runSearch(c,seed);else void runWebSearch(c,seed);
+   // The search runs in the background; a failure ends that search with a visible message, never the program.
+   const failed=e=>{c.search={...c.search,status:'failed',error:e?.message||'La búsqueda se detuvo.',stage:'La búsqueda se detuvo; se conservaron los candidatos encontrados.'};c.store.setJob('lastSearch',{...c.search,seed,at:new Date().toISOString()});};
+   (v.mode==='api'?runSearch(c,seed):runWebSearch(c,seed)).catch(failed);
    return json(res,{archived,state:state(c)});
   }
   case '/api/search/resume':if(v.confirm!==true||c.search.status!=='waiting'||!c.browserResume)throw Error('No hay una verificación pendiente.');c.browserResume();break;
@@ -177,4 +183,7 @@ async function acceptOfficialInstagram(c,result,valid){const ig=new Instagram(re
 const officialHeartbeat=setInterval(()=>{if(stopping)return;for(const c of contexts.values())if(c.active&&c.validUntil>Date.now()){if(c.ig&&c.secret.igExpiresAt&&c.secret.igExpiresAt<=Date.now()){c.queue.pause();c.ig=null;c.officialInstagram.state={status:'failed',message:'La autorización de Instagram venció. Volvé a conectar.'};}void c.officialInstagram.tick((r,valid)=>acceptOfficialInstagram(c,r,valid));}},3000);officialHeartbeat.unref();
 const heartbeat=setInterval(()=>{if(stopping)return;for(const c of contexts.values())if(c.active&&c.validUntil>Date.now())void c.queue.tick().catch(()=>{c.queue.pause();});},1000);heartbeat.unref();
 server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'Nexo ya está abierto o el puerto está ocupado.':e.message);process.exitCode=1;});server.listen(port,'127.0.0.1',async()=>{try{await fs.writeFile(path.join(data,'.shutdown-token'),shutdownToken,{mode:0o600});console.log(`Nexo: ${origin}`);}catch{console.error('No se pudo preparar el cierre seguro de Nexo.');server.close();process.exitCode=1;}});
+// A stray error in one background task must not close Nexo and cut the others (search, sends, emails).
+process.on('unhandledRejection',e=>console.error('Tarea en segundo plano:',e?.message||e));
+process.on('uncaughtException',e=>{console.error('Error inesperado:',e?.message||e);if(e?.code==='EADDRINUSE')process.exit(1);});
 for(const sig of ['SIGINT','SIGTERM'])process.on(sig,()=>{stopping=true;for(const c of contexts.values()){c.search.cancel=true;c.webAbort?.abort();c.assistant.cancel();c.sender.stop();c.emails.stop();c.queue.pause();}server.close(()=>{for(const c of contexts.values())c.store.close();accounts.close();budget.close();process.exit(0);});});

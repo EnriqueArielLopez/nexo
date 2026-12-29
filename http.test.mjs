@@ -79,7 +79,7 @@ test('HTTP real: acceso, planilla grande, edición, limpieza, restauración y Ex
  const post=async(route,body={})=>{const r=await fetch(origin+'/api/'+route,{method:'POST',headers,body:JSON.stringify(body)});return {status:r.status,body:await r.json()};};
  const before=performance.now(),r=await fetch(origin+'/api/state',{headers:{cookie}}),state=await r.json();
  t.diagnostic(`Estado con 1200 clientes: ${Math.round(performance.now()-before)} ms`);
- assert.equal(state.leads.length,1200);assert.equal(state.build,'3.12.0');assert.equal(state.history.length,2);assert.equal(state.leads.find(l=>l.id===previousId).eventStatus,'contacted');assert.equal(state.counts.daily,1);
+ assert.equal(state.leads.length,1200);assert.equal(state.build,'3.13.0');assert.equal(state.history.length,2);assert.equal(state.leads.find(l=>l.id===previousId).eventStatus,'contacted');assert.equal(state.counts.daily,1);
  assert.equal((await fetch(origin+'/api/update',{method:'POST',headers:{cookie,'content-type':'application/json'},body:'{}'})).status,403);
  assert.equal((await fetch(origin+'/api/state',{headers:{cookie,origin:'https://example.com'}})).status,403);
  const id=state.leads.find(l=>!l.eventStatus).id;

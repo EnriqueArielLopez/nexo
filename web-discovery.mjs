@@ -1,4 +1,4 @@
-import {normalize,decodeHtml,plainText,instagramHandle,parseSearchResults,matchGeography,inferServices,otherTrade,lodging,hotelChain,notBusiness,postDates,inactiveAccount,premiumMatch,webCandidate,rejectionReason,queryPlan} from './prospect-policy.mjs';
+import {normalize,decodeHtml,plainText,instagramHandle,parseSearchResults,matchGeography,inferServices,otherTrade,lodging,hotelChain,notBusiness,postDates,inactiveAccount,premiumMatch,webCandidate,candidateIssue,queryPlan} from './prospect-policy.mjs';
 export * from './prospect-policy.mjs';
 import {lodgingOnly} from './business-sectors.mjs';
 import {createHash} from 'node:crypto';
@@ -36,6 +36,20 @@ export async function fetchPublic(value,{signal,timeoutMs=12000}={}){
  }
  throw Error('Demasiadas redirecciones.');
 }
+// Bing results: <li class="b_algo"> with the link in <h2><a> and the text in the first <p>. Bing may wrap the link in its
+// own redirect (/ck/a?...&u=a1<base64>); the real address is decoded from it, never followed.
+export function parseBingResults(html){
+ const output=[],attr=tag=>Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map(m=>[m[1].toLowerCase(),decodeHtml(m[2]??m[3])]));
+ for(const part of String(html).split(/<li\b(?=[^>]*\bclass=["'][^"']*\bb_algo\b)/i).slice(1)){
+  const block=part.slice(0,8000),link=block.match(/<h2\b[^>]*>\s*<a\b([^>]*)>([\s\S]*?)<\/a>/i);if(!link)continue;
+  let url=attr(link[1]).href||'';
+  try{const u=new URL(url,'https://www.bing.com');if(/(^|\.)bing\.com$/.test(u.hostname)&&u.pathname.startsWith('/ck/')){const v=u.searchParams.get('u')||'';url=v.startsWith('a1')?Buffer.from(v.slice(2).replace(/-/g,'+').replace(/_/g,'/'),'base64').toString('utf8'):'';}else url=u.href;}catch{continue;}
+  if(!httpUrl(url))continue;
+  const after=block.slice(block.indexOf(link[0])+link[0].length);const snippet=plainText(after.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1]||'').replace(/^[^\w¡¿"“]*(?:\d{1,2}\s+\w+\s+\d{4}\s*·\s*)?/,'');
+  output.push({url,title:plainText(link[2]),snippet});
+ }
+ return output.slice(0,30);
+}
 // Each search runs this many queries and the next one continues where it stopped, so it doesn't repeat the same ones.
 export const QUERIES_PER_SEARCH=900;
 export class PublicWebDiscovery {
@@ -56,9 +70,12 @@ export class PublicWebDiscovery {
   return {services,summary:result.snippet,source:result.url,fromContext:false,method:'public-web'};
  }
 }
-const transient=e=>e?.code!=='WEB_BLOCKED'&&/no termin. de cargar|no respondi. a tiempo|No se pudo abrir el buscador|no pudo completar la operaci|HTTP 5\d\d|timeout|aborted due to timeout|fetch failed|ECONNRESET|ETIMEDOUT/i.test(e?.message||'');
-async function resilient(fn){try{return await fn();}catch(e){if(!transient(e))throw e;await new Promise(r=>setTimeout(r,4000));return fn();}}
-export async function discoverWeb({store,seed,web=new PublicWebDiscovery(),inspect=null,verifyActivity=true,maxQueries=QUERIES_PER_SEARCH,timeBudgetMs=Infinity,maxIdleQueries=Infinity,rest=(ms=1200+Math.random()*1800)=>new Promise(r=>setTimeout(r,ms)),progress=()=>{},save=async()=>{},cancelled=()=>false}){
+// Problems that fix themselves: a slow page, a closed or reused search window, a dropped connection.
+const transient=e=>e?.code!=='WEB_BLOCKED'&&(e?.code==='BROWSER_MOVED'||/no termin. de cargar|no respondi. a tiempo|No se pudo abrir el buscador|no pudo completar la operaci|Se cerr. la ventana|est. cerrada|No se pudo conectar|No se pudo preparar el buscador|HTTP 5\d\d|timeout|aborted due to timeout|fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|socket hang up/i.test(e?.message||''));
+async function resilient(fn,{tries=3,signal}={}){for(let i=0;;i++){try{return await fn();}catch(e){if(!transient(e)||i>=tries-1||signal?.aborted)throw e;await new Promise(r=>setTimeout(r,4000*(i+1)));}}}
+// readProfile(handle) opens the account's public profile and returns {text,dates,missing,warning}. It is used to confirm
+// the location of accounts whose bio in the search index doesn't say where they are, up to maxProfileChecks per search.
+export async function discoverWeb({store,seed,web=new PublicWebDiscovery(),inspect=null,readProfile=null,maxProfileChecks=30,verifyActivity=true,maxQueries=QUERIES_PER_SEARCH,timeBudgetMs=Infinity,maxIdleQueries=Infinity,rest=(ms=1200+Math.random()*1800)=>new Promise(r=>setTimeout(r,ms)),progress=()=>{},save=async()=>{},cancelled=()=>false}){
  const settings={...store.settings(),lastSeed:seed};const known=new Set(store.knownHandles());const state={status:'running',method:'public-web',found:0,qualified:0,review:0,target:Math.min(100,settings.maxResults||100),businessTier:settings.businessTier||'all',stage:'Identificando tu oferta en la web pública',summary:'',queries:0,pages:0,scanned:0,rejected:{},ids:[],usage:null,startedAt:new Date().toISOString()};let idleQueries=0;
  let checking=Promise.resolve(),queued=0,failure=null,halted=false;
  const emit=()=>progress({...state,elapsedMs:Date.now()-Date.parse(state.startedAt),checking:queued,ids:[...state.ids],rejected:{...state.rejected}});emit();
@@ -73,28 +90,67 @@ export async function discoverWeb({store,seed,web=new PublicWebDiscovery(),inspe
 
   const enqueue=ids=>{const pending=ids.filter(id=>!store.get(id)?.activity);if(!pending.length)return;queued+=pending.length;checking=checking.then(()=>checkActivity(pending)).catch(e=>{failure=failure||e;}).then(()=>{queued-=pending.length;});};
   const settle=async()=>{await checking;if(failure)throw failure;};
+  const reject=why=>{why=why==='locationMissing'?'location':why;state.rejected[why]=(state.rejected[why]||0)+1;};
+  const pendingPlaces=[],queuedHandles=new Set();let profileChecks=0;
+  const keep=async(leads,fresh)=>{const count=ingest(store,leads);state.found+=count.added;state.review+=count.added;for(const lead of leads){const id=store.db.prepare('SELECT id FROM leads WHERE handle=?').get(lead.handle)?.id;if(id&&!state.ids.includes(Number(id))){state.ids.push(Number(id));fresh.push(Number(id));}}emit();if(count.added)await save().catch(()=>{});return count.added;};
+  // Every result goes through the same strict filters. One whose bio doesn't say where it is waits for a profile check.
+  const consider=async(results,query,fresh)=>{
+   for(const r of results)r.query=query;const leads=[],expanded=results.filter(r=>instagramHandle(r.url));const sites=web.enrich?results.filter(r=>!instagramHandle(r.url)&&(!web.canEnrich||web.canEnrich(r))).filter((r,i,a)=>a.findIndex(v=>v.url===r.url)===i).slice(0,4):[];
+   if(sites.length){state.stage='Revisando '+sites.length+' fuentes públicas del rubro';emit();const checked=await Promise.allSettled(sites.map(r=>web.enrich(r)));for(const result of checked)if(result.status==='fulfilled')expanded.push(...result.value.map(v=>({...v,query})));}
+   for(const result of expanded){state.scanned++;const issue=candidateIssue(result,settings,known);
+    if(!issue){const lead=webCandidate(result,settings,profile,known);known.add(lead.handle);leads.push(lead);}
+    else if(issue==='locationMissing'&&readProfile&&profileChecks<maxProfileChecks&&pendingPlaces.length<60&&!queuedHandles.has(instagramHandle(result.url))){queuedHandles.add(instagramHandle(result.url));pendingPlaces.push(result);}
+    else reject(issue);
+    if(leads.length>=state.target-state.found)break;}
+   return {added:await keep(leads,fresh),leads:leads.length};
+  };
+  // Opens the profile of accounts whose location is unknown and keeps only those that confirm it there.
+  const confirmPlaces=async fresh=>{
+   while(pendingPlaces.length&&profileChecks<maxProfileChecks&&state.found<state.target&&!cancelled()&&!halted){
+    const result=pendingPlaces.shift(),h=instagramHandle(result.url);if(known.has(h)){reject('duplicates');continue;}
+    profileChecks++;state.profileChecks=profileChecks;state.stage=`Confirmando en su perfil dónde está @${h}`;emit();
+    let p=null;try{p=await readProfile(h);}catch{}if(cancelled())break;
+    if(p?.warning){state.profileNote='Instagram pidió una revisión: se dejaron de abrir perfiles en esta búsqueda.';profileChecks=maxProfileChecks;reject('locationMissing');for(const r of pendingPlaces.splice(0))reject('locationMissing');break;}
+    if(p?.missing){reject('inactive');continue;}
+    if(!p?.text){reject('locationMissing');await rest();continue;}
+    const checked={...result,profileText:String(p.text).slice(0,2000)},issue=candidateIssue(checked,settings,known);
+    if(issue){reject(issue);await rest();continue;}
+    const lead=webCandidate(checked,settings,profile,known);known.add(lead.handle);const before=fresh.length;await keep([lead],fresh);
+    if(p.dates&&fresh.length>before){const a=store.setActivity(fresh.at(-1),{dates:p.dates,source:'profile',note:'Revisado en su perfil durante la búsqueda'});if(verifyActivity&&a.verdict==='active')drop(fresh.pop(),'active');}
+    await rest();
+   }
+   if(!pendingPlaces.length||profileChecks>=maxProfileChecks)for(const r of pendingPlaces.splice(0))reject('locationMissing');
+  };
+  const engines=web.searchAlt?['ddg','alt']:['ddg'];
   for(const [index,query]of plan.entries()){
    if(Date.now()-Date.parse(state.startedAt)>=timeBudgetMs||idleQueries>=maxIdleQueries){state.stopReason=idleQueries>=maxIdleQueries?'sin-resultados-nuevos':'tiempo-acotado';break;}const beforeQuery=state.found;
    if(cancelled())break;if(state.found>=state.target){await settle();if(state.found>=state.target)break;}const fresh=[];
    state.stage=`Buscando ${settings.segment} en ${query.city?[query.city,query.country].join(', '):query.country} · consulta ${index+1}/${plan.length}${queued?` · revisando ${queued} ${queued===1?'perfil':'perfiles'} en Instagram`:''}`;state.queries=index+1;emit();store.setJob('searchCursor',{next:(start+index+1)%full.length,size:full.length,fingerprint});
-   let results;try{results=await resilient(()=>web.search(query.q));consecutive=0;}catch(e){if(!transient(e))throw e;consecutive++;state.skipped=(state.skipped||0)+1;if(consecutive>=5&&cooldowns<2&&!cancelled()){cooldowns++;consecutive=0;state.stage='El buscador pidió una pausa: se reintenta en 2 minutos';emit();await rest(120000);continue;}if(consecutive>=5)throw Error('La conexión con el buscador falló varias veces seguidas. Se conservaron los candidatos encontrados; volvé a intentar en un rato.');continue;}const seenPages=new Set();
-   for(let page=0;page<3&&state.pages<1300&&!cancelled()&&state.found<state.target;page++){
-    if(!results.length)break;const fingerprint=results.map(r=>r.url).join('|');if(seenPages.has(fingerprint))break;seenPages.add(fingerprint);state.pages++;
-    for(const r of results)r.query=query;const leads=[],expanded=results.filter(r=>instagramHandle(r.url));const sites=web.enrich?results.filter(r=>!instagramHandle(r.url)&&(!web.canEnrich||web.canEnrich(r))).filter((r,i,a)=>a.findIndex(v=>v.url===r.url)===i).slice(0,2):[];
-    if(sites.length){state.stage='Revisando '+sites.length+' fuentes públicas del rubro';emit();const checked=await Promise.allSettled(sites.map(r=>web.enrich(r)));for(const result of checked)if(result.status==='fulfilled')expanded.push(...result.value.map(v=>({...v,query})));}
-    for(const result of expanded){state.scanned++;const lead=webCandidate(result,settings,profile,known);if(lead){known.add(lead.handle);leads.push(lead);}else{const why=rejectionReason(result,settings,known);state.rejected[why]=(state.rejected[why]||0)+1;}if(leads.length>=state.target-state.found)break;}
-    const count=ingest(store,leads);state.found+=count.added;state.review+=count.added;for(const lead of leads){const id=store.db.prepare('SELECT id FROM leads WHERE handle=?').get(lead.handle)?.id;if(id){state.ids.push(Number(id));fresh.push(Number(id));}}emit();if(count.added)await save().catch(()=>{});
-    if(page===2||state.found>=state.target||cancelled()||!web.nextPage||!leads.length)break;try{results=await web.nextPage();}catch(e){if(!transient(e))throw e;break;}
+   let failedEngines=0;
+   for(const engine of engines){
+    if(cancelled()||state.found>=state.target)break;
+    const first=()=>engine==='ddg'?web.search(query.q):web.searchAlt(query.q,0);
+    let results;try{results=await resilient(first,{signal:web.signal});}catch(e){if(!transient(e))throw e;failedEngines++;continue;}const seenPages=new Set();
+    for(let page=0;page<3&&state.pages<1300&&!cancelled()&&state.found<state.target;page++){
+     if(!results.length)break;const pageKey=results.map(r=>r.url).join('|');if(seenPages.has(pageKey))break;seenPages.add(pageKey);state.pages++;
+     const step=await consider(results,query,fresh);
+     const more=engine==='ddg'?web.nextPage:web.searchAlt;if(page===(engine==='ddg'?2:1)||state.found>=state.target||cancelled()||!more||!step.leads)break;
+     try{results=engine==='ddg'?await web.nextPage():await web.searchAlt(query.q,page+1);}catch(e){if(!transient(e))throw e;break;}
+    }
    }
+   if(failedEngines===engines.length){consecutive++;state.skipped=(state.skipped||0)+1;if(consecutive>=5&&cooldowns<2&&!cancelled()){cooldowns++;consecutive=0;state.stage='El buscador pidió una pausa: se reintenta en 2 minutos';emit();await rest(120000);continue;}if(consecutive>=5)throw Error('La conexión con el buscador falló varias veces seguidas. Se conservaron los candidatos encontrados; volvé a intentar en un rato.');continue;}consecutive=0;
+   if(pendingPlaces.length>=5||index===plan.length-1)await confirmPlaces(fresh);
    if(verifyActivity){if(inspect){enqueue(fresh);if(queued>20)await settle();}else await checkActivity(fresh);}if(failure)throw failure;
    idleQueries=state.found>beforeQuery?0:idleQueries+1;
    if(state.pages>=1300)break;
   }
+  if(pendingPlaces.length&&!cancelled()){const fresh=[];await confirmPlaces(fresh);if(verifyActivity&&fresh.length){if(inspect)enqueue(fresh);else await checkActivity(fresh);}}
+  for(const r of pendingPlaces.splice(0))reject('locationMissing');
   if(queued){state.stage=`Revisando los últimos ${queued} perfiles en Instagram`;emit();}await settle();
   state.status=cancelled()?'paused':'completed';state.stage=cancelled()?'Búsqueda detenida':`${state.found} candidatos encontrados en la web`;
  }catch(e){halted=true;await checking;state.status=cancelled()?'paused':'failed';state.error=cancelled()?'':e.message;state.stage=cancelled()?'Búsqueda detenida':'La búsqueda se detuvo; se conservaron los candidatos encontrados.';}
  state.qualified=state.ids.filter(id=>{try{return JSON.parse(store.get(id)?.qualification||'{}').status==='ready';}catch{return false;}}).length;state.review=state.found-state.qualified;state.verification=verifyActivity?'during-search':'on-demand';
  state.outcome=state.found>=state.target?'target-reached':'partial';
- state.summary=`${state.found}/${state.target} candidatos · ${state.queries} consultas · ${state.pages} páginas · ${state.scanned} resultados examinados. ${state.rejected.duplicates||0} repetidos; ${state.rejected.location||0} sin ubicación coincidente; ${state.rejected.sector||0} sin rubro coincidente; ${state.rejected.category||0} sin señales de alta categoría; ${state.rejected.directory||0} directorios descartados; ${state.rejected.inactive||0} cuentas cerradas o sin publicaciones; ${state.rejected.active||0} descartadas porque publican seguido; ${state.rejected.chain||0} cadenas; ${state.rejected.creator||0} creadores, agencias o inmobiliarias; ${state.skipped||0} consultas salteadas por errores de carga. Actividad, encaje y capacidad de pago requieren revisión. ${state.found<state.target?'Objetivo incompleto: no se inventaron contactos.':''}`;
+ state.summary=`${state.found}/${state.target} candidatos · ${state.queries} consultas · ${state.pages} páginas · ${state.scanned} resultados examinados. ${state.rejected.duplicates||0} repetidos; ${state.rejected.location||0} descartados por ubicación (no dicen estar en la zona elegida${state.profileChecks?`; se abrieron ${state.profileChecks} perfiles para confirmarlo`:''}); ${state.rejected.sector||0} sin rubro coincidente; ${state.rejected.category||0} sin señales de alta categoría; ${state.rejected.directory||0} directorios descartados; ${state.rejected.inactive||0} cuentas cerradas o sin publicaciones; ${state.rejected.active||0} descartadas porque publican seguido; ${state.rejected.chain||0} cadenas; ${state.rejected.creator||0} creadores, agencias o inmobiliarias; ${state.skipped||0} consultas salteadas por errores de carga. Actividad, encaje y capacidad de pago requieren revisión. ${state.found<state.target?'Objetivo incompleto: no se inventaron contactos.':''}`;
  state.usage={webRequests:web.calls,paidApiCalls:0};emit();store.setJob('lastSearch',{...state,seed,at:new Date().toISOString()});return state;
 }

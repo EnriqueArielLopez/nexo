@@ -43,7 +43,7 @@ incluye Node y sus licencias. No necesitás instalar Node, Python, Excel ni Clau
 El ejecutable aún no tiene firma digital. El archivo `.sha256` permite comprobar
 la descarga con `Get-FileHash -Algorithm SHA256`.
 
-![Nexo 3.12: búsqueda de comercios](docs/images/nexo312-busqueda.jpg)
+![Nexo: agenda de clientes](docs/images/nexo-agenda.jpg)
 
 *Vista de ejemplo con datos ficticios.*
 
@@ -74,8 +74,8 @@ no certifica cumplimiento legal ni garantiza ausencia de incidentes.
 - **Chrome en segundo plano:** la extensión 1.3 crea la ventana ya minimizada y
   recupera la emulación de foco cuando se reconecta. Los errores pausan o se
   informan en Nexo; no traen Chrome al frente. El login sí requiere intervención.
-- **Nuevo escritorio:** identidad visual propia, navegación lateral, tipografía
-  Manrope incluida y cartera con resumen, filtros y estados claros. El editor
+- **Nuevo escritorio:** identidad visual propia, búsqueda escrita como una frase, tipografía
+  Host Grotesk incluida y cartera con resumen, filtros y estados claros. El editor
   separa la información del negocio de la propuesta. La navegación se adapta
   a ventanas pequeñas.
 - **Propuestas que se conservan:** editar y guardar un mensaje ya no se pierde al

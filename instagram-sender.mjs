@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import net from 'node:net';
-import {DevtoolsConnection} from './browser-search.mjs';
+import {DevtoolsConnection,BACKGROUND_FLAGS} from './browser-search.mjs';
 import {chatExpression} from './instagram-chat.mjs';
 import {otherTrade} from './web-discovery.mjs';
 
@@ -56,7 +56,7 @@ export class InstagramSender {
    // Reuse the dedicated profile; never synchronously scan or terminate browser processes.
    const port=await freePort();await fs.writeFile(path.join(this.profileDir,'nexo-port'),String(port));
    // A profile only for Nexo's sends: the user signs in to Instagram there once.
-   const child=this.launch(executable,['--remote-debugging-address=127.0.0.1','--remote-debugging-port='+port,'--user-data-dir='+this.profileDir,'--no-first-run','--no-default-browser-check','--start-minimized','--new-window','--window-size=1100,850','about:blank'],{stdio:'ignore',windowsHide:true,detached:true});
+   const child=this.launch(executable,['--remote-debugging-address=127.0.0.1','--remote-debugging-port='+port,'--user-data-dir='+this.profileDir,'--no-first-run','--no-default-browser-check',...BACKGROUND_FLAGS,'--start-minimized','--new-window','--window-size=1100,850','about:blank'],{stdio:'ignore',windowsHide:true,detached:true});
    let launchError=null;child.once('error',e=>{launchError=e;});child.unref();
    for(let i=0;i<120&&!this.client;i++){if(launchError)throw Error('No se pudo abrir Chrome.');await sleep(250);try{this.client=await this.connect(await this.endpoint());}catch{}}
    if(!this.client)throw Error('No se pudo abrir la ventana de envíos de Nexo. Cerrala y volvé a intentar.');
@@ -85,7 +85,7 @@ export class InstagramSender {
  async read(handle){
   await this.go(`https://www.instagram.com/${handle}/`);const p=await this.eval(PROFILE);const page=p.text+' '+p.title;
   const dates=[...new Set(p.codes.map(postDate).filter(Boolean))].sort().reverse().slice(0,12);
-  return {title:flat(p.title),warning:WARNING.test(p.text),missing:MISSING.test(page)||/isn.t available|no est[aá] disponible/i.test(p.title),dates:dates.length||p.empty?dates:null};
+  return {title:flat(p.title),text:flat(p.title+' · '+p.text).slice(0,2000),warning:WARNING.test(p.text),missing:MISSING.test(page)||/isn.t available|no est[aá] disponible/i.test(p.title),dates:dates.length||p.empty?dates:null};
  }
  // For the search: checks one account in this window, minimized if it wasn't open.
  inspect(handle){return this.exclusive(async()=>{if(!this.client){await this.ensure();await this.minimize().catch(()=>{});}else await this.ensure();return this.read(handle);});}
